@@ -1,8 +1,8 @@
 # WorkflowSuggesterPro — Installation Plan for `giovanncomsiMac.localdomain`
 
-- **Date:** 2026-09-07
+- **Date:** 2026-09-07 (plan). **Execution note added 2026-10-19.**
 - **Companion document:** [`AUDIT_REPORT.md`](AUDIT_REPORT.md) — read §6 and §7 before enabling the cloud path.
-- **Status:** **NOT EXECUTED.** Every command below is proposed, awaiting authorization.
+- **Status:** **Partly executed on 2026-10-19.** Section 0 below is the 2026-09-07 measurement and is no longer the current machine. What actually happened: ActivityWatch **0.14.1** was installed from the Homebrew cask (native arm64; Rosetta was not installed). The server is on `localhost:5600` with window and AFK watchers. Cloud keys were left unset. `swift build` and 31 Swift tests passed. The CLI ran and reported no pair at the 4-occurrence threshold. The Dock app was launched from `dist/WorkflowSuggester Pro.app`. The first GUI Regenerates failed because the on-device model left quotes unescaped. After that repair, a CLI run wrote three `0644` scripts and did not execute them. Local `master` is ahead of `origin/master` and has not been pushed.
 - **Repository:** `/Users/giovannini.eduardogmail.com/Automation/WorkflowSuggesterPro`
 
 ---

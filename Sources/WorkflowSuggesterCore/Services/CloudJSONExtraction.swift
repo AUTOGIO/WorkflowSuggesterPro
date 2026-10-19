@@ -9,9 +9,82 @@ enum CloudJSONExtraction {
             throw LLMProviderError.invalidResponse("No JSON array found in model output: \(text.prefix(200))")
         }
 
-        let data = Data(jsonSlice.utf8)
-        let cloudResults = try JSONDecoder().decode([CloudSuggestionResult].self, from: data)
+        if let parsed = decodeSuggestions(from: jsonSlice) {
+            return parsed
+        }
+        // On-device models copy `tell application "Cursor"` into a JSON string and drop the
+        // backslashes. That is the "Unexpected character 'C'" (or 'F' for Finder) failure.
+        let repaired = repairUnescapedQuotes(in: jsonSlice)
+        guard repaired != jsonSlice, let parsed = decodeSuggestions(from: repaired) else {
+            let data = Data(jsonSlice.utf8)
+            return try JSONDecoder().decode([CloudSuggestionResult].self, from: data).map { $0.toSuggestionResult() }
+        }
+        return parsed
+    }
+
+    private static func decodeSuggestions(from json: String) -> [SuggestionResult]? {
+        guard let data = json.data(using: .utf8),
+              let cloudResults = try? JSONDecoder().decode([CloudSuggestionResult].self, from: data) else {
+            return nil
+        }
         return cloudResults.map { $0.toSuggestionResult() }
+    }
+
+    /// A `"` ends a JSON string only when the next non-space character is a structural
+    /// token (`:`, `,`, `}`, `]`). Any other quote is content and gets a backslash.
+    /// Raw newlines inside a string are escaped the same way.
+    static func repairUnescapedQuotes(in json: String) -> String {
+        let characters = Array(json)
+        var repaired = ""
+        repaired.reserveCapacity(characters.count + 8)
+        var inString = false
+        var escaped = false
+
+        for index in characters.indices {
+            let character = characters[index]
+            if escaped {
+                repaired.append(character)
+                escaped = false
+                continue
+            }
+            if character == "\\" {
+                repaired.append(character)
+                if inString { escaped = true }
+                continue
+            }
+            if character == "\"" {
+                if !inString {
+                    inString = true
+                    repaired.append(character)
+                } else if quoteClosesString(characters, at: index) {
+                    inString = false
+                    repaired.append(character)
+                } else {
+                    repaired.append("\\\"")
+                }
+                continue
+            }
+            if inString, character == "\n" || character == "\r" {
+                repaired.append("\\n")
+                continue
+            }
+            repaired.append(character)
+        }
+        return repaired
+    }
+
+    private static func quoteClosesString(_ characters: [Character], at index: Int) -> Bool {
+        var next = characters.index(after: index)
+        while next < characters.endIndex, characters[next].isWhitespace {
+            next = characters.index(after: next)
+        }
+        guard next < characters.endIndex else { return true }
+        switch characters[next] {
+        case ":", ",", "}", "]":
+            return true
+        default:
+            return false
+        }
     }
 
     static func isJSONParseFailure(_ error: Error) -> Bool {

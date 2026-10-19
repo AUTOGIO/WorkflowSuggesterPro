@@ -84,6 +84,17 @@ import Testing
     #expect(results[0].implementation.contains("Finder"))
 }
 
+@Test func parsesUnescapedQuotesInsideImplementation() throws {
+    let json = """
+    [{"title":"Open Cursor","rationale":"R","implementation":"osascript -e 'tell application "Cursor" to activate'","savings":"Medium"}]
+    """
+    let results = try CloudJSONExtraction.parseSuggestions(from: json)
+
+    #expect(results.count == 1)
+    #expect(results[0].implementation.contains("Cursor"))
+    #expect(results[0].implementation.contains("tell application"))
+}
+
 @Test func normalizesSavingsValues() throws {
     let json = """
     [

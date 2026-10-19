@@ -37,9 +37,9 @@ Distilled from NotebookLM fontes (`README.md`, `AGENTS.md`, `docs/AUDIT_REPORT.m
 - Do not upload toolchain files (`Package.swift`), binaries, `.build/`, or `dist/` as NotebookLM fontes
 - Do not invent new product scope (background daemons, App Store packaging) unless docs say so
 
-## Known gaps (verified 2026-09-14 against commit 5a0eb59 + remediation — do not soft-pedal)
+## Known gaps (code gaps verified 2026-09-14 against commit 5a0eb59 + remediation, now on `6d1094e`; operations rechecked 2026-10-19 — do not soft-pedal)
 
-Resolved (do not re-report): no tracked `dist/` binary; AW (30 s/60 s) and LLM (120 s) timeouts exist; scripts write `0644`; JSON-extraction and script-writer tests exist (31 tests total); CLI/GUI share `WorkflowPipeline`.
+Resolved (do not re-report): no tracked `dist/` binary; AW (30 s/60 s) and LLM (120 s) timeouts exist; scripts write `0644`; JSON-extraction and script-writer tests exist (32 tests total); CLI/GUI share `WorkflowPipeline`.
 
 Still open:
 
@@ -48,7 +48,7 @@ Still open:
 - `WORKFLOWSUGGESTER_FORCE_CLOUD` is presence-based — even `=0`/`=false` forces cloud (CLI only)
 - GUI reads API keys from Keychain only and ignores the process environment (including `ANTHROPIC_MODEL`/`OPENAI_MODEL`); CLI reads env only
 - `AFKFilter` is O(window × afk) — fine at personal scale
-- Operational blocker: ActivityWatch not installed/running on the dev machine (see `docs/INSTALL_PLAN.md`)
+- ActivityWatch 0.14.1 is installed and running (2026-10-19). On-device JSON with unescaped quotes is repaired before decode. A CLI run that day wrote three `0644` scripts under `GeneratedAutomations/`; they were not executed.
 
 ## Open questions
 
