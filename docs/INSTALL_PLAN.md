@@ -473,6 +473,6 @@ Then revoke the Accessibility grant: System Settings → Privacy & Security → 
 
 **Done when:** ActivityWatch is running with a populated window bucket, `swift run WorkflowSuggesterPro` completes on the on-device path, scripts land in the expected directory at `0644`, and you have read one of them.
 
-**Do not add in this pass:** LaunchAgents or background scheduling; cloud API keys (unless D1 was a deliberate yes); code changes to fix the audit findings; a menu-bar autostart; NotebookLM re-syncing; anything from `docs/REPOSITORY_AUDIT.md`'s recommendation list.
+**Do not add in this pass:** LaunchAgents or background scheduling; cloud API keys (unless D1 was a deliberate yes); code changes to fix the audit findings; a menu-bar autostart; NotebookLM re-syncing; anything from `archive/REPOSITORY_AUDIT.md`'s recommendation list.
 
 **Freeze the system** once the Stage 6 checklist is fully ticked. Findings SEC-01, SEC-02, and SEC-07 are code changes, not installation steps — they belong to a separate, later decision.

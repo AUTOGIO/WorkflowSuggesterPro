@@ -67,9 +67,12 @@ enum WorkflowPromptFormatting {
     /// generation instead, but real runs showed that consumes most of the model's
     /// 8192-token context as fixed schema/grammar overhead — free-text + manual parsing
     /// sidesteps that entirely and is what's proven reliable for cloud.)
-    static func jsonPrompt(for workflows: [RecurringWorkflow]) -> String {
+    /// `lookbackDays` must match the window the events were actually fetched for —
+    /// the workflow summary lines carry no dates, so this sentence is the model's only
+    /// evidence about the observation window.
+    static func jsonPrompt(for workflows: [RecurringWorkflow], lookbackDays: Int = 14) -> String {
         """
-        Recurring workflows detected on this Mac from the last 14 days of window-activity history:
+        Recurring workflows detected on this Mac from the last \(lookbackDays) days of window-activity history:
 
         \(summary(for: workflows))
 

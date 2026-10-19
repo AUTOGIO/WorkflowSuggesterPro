@@ -41,7 +41,9 @@ public actor ActivityWatchService {
         let (data, response) = try await session.data(from: url)
         try Self.checkHTTPStatus(response)
         let buckets = try JSONDecoder().decode([String: BucketInfo].self, from: data)
-        guard let match = buckets.keys.first(where: { $0.hasPrefix(prefix) }) else {
+        // Dictionary key order is unstable — sort so that with multiple matching buckets
+        // (e.g. after a hostname change) the choice is at least deterministic between runs.
+        guard let match = buckets.keys.filter({ $0.hasPrefix(prefix) }).sorted().first else {
             throw AWError.bucketNotFound(prefix: prefix)
         }
         return match

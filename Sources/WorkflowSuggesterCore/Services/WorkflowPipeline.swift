@@ -69,24 +69,24 @@ public struct WorkflowPipeline: Sendable {
         if config.forceCloud {
             await onStatus("Using cloud provider…")
             suggestions = try await CloudSuggestionService(environment: config.environment)
-                .generateSuggestions(for: promptWorkflows)
+                .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
             source = .cloud(provider: config.environment["WORKFLOWSUGGESTER_PROVIDER"] ?? "auto")
         } else if #available(macOS 26.0, iOS 26.0, *) {
             do {
                 await onStatus("Generating on-device with Apple Intelligence…")
                 suggestions = try await FoundationModelsSuggestionService()
-                    .generateSuggestions(for: promptWorkflows)
+                    .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
                 source = .onDevice
             } catch let error as FoundationModelsSuggestionError {
                 await onStatus("On-device unavailable (\(error.description)). Falling back to cloud…")
                 suggestions = try await CloudSuggestionService(environment: config.environment)
-                    .generateSuggestions(for: promptWorkflows)
+                    .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
                 source = .cloud(provider: config.environment["WORKFLOWSUGGESTER_PROVIDER"] ?? "auto")
             }
         } else {
             await onStatus("On-device not available on this OS. Using cloud provider…")
             suggestions = try await CloudSuggestionService(environment: config.environment)
-                .generateSuggestions(for: promptWorkflows)
+                .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
             source = .cloud(provider: config.environment["WORKFLOWSUGGESTER_PROVIDER"] ?? "auto")
         }
 

@@ -4,5 +4,49 @@
 			"path": "."
 		}
 	],
-	"settings": {}
+	"settings": {},
+	"launch": {
+		"configurations": [
+			{
+				"type": "swift",
+				"request": "launch",
+				"args": [],
+				"cwd": "${workspaceFolder:WorkflowSuggesterPro}",
+				"name": "Debug WorkflowSuggesterPro (WorkflowSuggesterPro)",
+				"target": "WorkflowSuggesterPro",
+				"configuration": "debug",
+				"preLaunchTask": "swift: Build Debug WorkflowSuggesterPro (WorkflowSuggesterPro)"
+			},
+			{
+				"type": "swift",
+				"request": "launch",
+				"args": [],
+				"cwd": "${workspaceFolder:WorkflowSuggesterPro}",
+				"name": "Release WorkflowSuggesterPro (WorkflowSuggesterPro)",
+				"target": "WorkflowSuggesterPro",
+				"configuration": "release",
+				"preLaunchTask": "swift: Build Release WorkflowSuggesterPro (WorkflowSuggesterPro)"
+			},
+			{
+				"type": "swift",
+				"request": "launch",
+				"args": [],
+				"cwd": "${workspaceFolder:WorkflowSuggesterPro}",
+				"name": "Debug WorkflowSuggesterProApp (WorkflowSuggesterPro)",
+				"target": "WorkflowSuggesterProApp",
+				"configuration": "debug",
+				"preLaunchTask": "swift: Build Debug WorkflowSuggesterProApp (WorkflowSuggesterPro)"
+			},
+			{
+				"type": "swift",
+				"request": "launch",
+				"args": [],
+				"cwd": "${workspaceFolder:WorkflowSuggesterPro}",
+				"name": "Release WorkflowSuggesterProApp (WorkflowSuggesterPro)",
+				"target": "WorkflowSuggesterProApp",
+				"configuration": "release",
+				"preLaunchTask": "swift: Build Release WorkflowSuggesterProApp (WorkflowSuggesterPro)"
+			}
+		]
+	}
 }

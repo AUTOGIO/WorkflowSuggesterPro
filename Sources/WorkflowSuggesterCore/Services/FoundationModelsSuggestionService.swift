@@ -23,7 +23,7 @@ public enum FoundationModelsSuggestionError: Error, CustomStringConvertible {
 public struct FoundationModelsSuggestionService: Sendable {
     public init() {}
 
-    public func generateSuggestions(for workflows: [RecurringWorkflow]) async throws -> [SuggestionResult] {
+    public func generateSuggestions(for workflows: [RecurringWorkflow], lookbackDays: Int = 14) async throws -> [SuggestionResult] {
         switch SystemLanguageModel.default.availability {
         case .available:
             break
@@ -45,17 +45,22 @@ public struct FoundationModelsSuggestionService: Sendable {
         // small on-device model doesn't follow strict-formatting instructions as reliably
         // as cloud models). Retrying once with an added, stricter reminder is the standard
         // mitigation — capped at 2 attempts total, not an unbounded loop.
+        //
+        // Retry ONLY JSON-parse failures. The retry prompt is strictly longer (base +
+        // reminder), so retrying a context-overflow error would make overflow more
+        // likely, not less — those propagate immediately.
         var lastError: Error = LLMProviderError.invalidResponse("on-device generation produced no attempts")
         for attempt in 1...2 {
             let session = LanguageModelSession()
             let prompt = attempt == 1
-                ? WorkflowPromptFormatting.jsonPrompt(for: workflows)
-                : WorkflowPromptFormatting.jsonPrompt(for: workflows) + "\n\n" + WorkflowPromptFormatting.strictJSONReminder
+                ? WorkflowPromptFormatting.jsonPrompt(for: workflows, lookbackDays: lookbackDays)
+                : WorkflowPromptFormatting.jsonPrompt(for: workflows, lookbackDays: lookbackDays) + "\n\n" + WorkflowPromptFormatting.strictJSONReminder
             do {
                 let result = try await session.respond(to: prompt)
                 return try CloudJSONExtraction.parseSuggestions(from: result.content)
             } catch {
                 lastError = error
+                guard attempt == 1, CloudJSONExtraction.isJSONParseFailure(error) else { throw error }
             }
         }
         throw lastError

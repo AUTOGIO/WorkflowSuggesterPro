@@ -21,6 +21,9 @@ struct PreferencesView: View {
                 Text("Automatic tries the on-device model first and falls back to cloud only if it's unavailable. Forcing a cloud provider always skips on-device.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("Privacy: on the cloud path, app names and window titles (truncated to 40 characters) are sent to the selected provider. On-device generation keeps everything on this Mac.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Cloud API Keys") {

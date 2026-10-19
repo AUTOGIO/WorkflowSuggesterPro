@@ -29,11 +29,13 @@ final class AppModel {
     var lastGenerationSource: GenerationSource?
     var lastGeneratedAt: Date?
     var lastErrorMessage: String?
+    var showCloudConsentAlert = false
 
     // MARK: Preferences (persisted via AppPreferencesStore)
     var lookbackDays: Int { didSet { persistPreferences() } }
     var minOccurrences: Int { didSet { persistPreferences() } }
     var providerMode: ProviderMode { didSet { persistPreferences() } }
+    var hasAcknowledgedCloudDataSharing: Bool { didSet { persistPreferences() } }
 
     // MARK: Cloud API keys (Keychain-backed)
     var anthropicAPIKeyDraft = ""
@@ -60,6 +62,7 @@ final class AppModel {
         lookbackDays = prefs.lookbackDays
         minOccurrences = prefs.minOccurrences
         providerMode = prefs.providerMode
+        hasAcknowledgedCloudDataSharing = prefs.hasAcknowledgedCloudDataSharing
         isAnthropicKeyStored = (try? keychainStore.loadSecret(account: Self.anthropicKeychainAccount)) != nil
         isOpenAIKeyStored = (try? keychainStore.loadSecret(account: Self.openAIKeychainAccount)) != nil
 
@@ -76,11 +79,15 @@ final class AppModel {
         lastStatusMessage = "Generation cancelled."
     }
 
+    func acknowledgeCloudDataSharing() {
+        hasAcknowledgedCloudDataSharing = true
+        showCloudConsentAlert = false
+        regenerate()
+    }
+
     func regenerate() {
         guard !isGenerating else { return }
-        isGenerating = true
         lastErrorMessage = nil
-        lastStatusMessage = "Scanning ActivityWatch history…"
 
         let providerMode = self.providerMode
         let anthropicKey = try? keychainStore.loadSecret(account: Self.anthropicKeychainAccount)
@@ -101,6 +108,20 @@ final class AppModel {
         case .onDeviceFirst:
             forceCloud = false
         }
+
+        // Consent gate: the cloud path transmits app names and truncated window titles.
+        // It can run even in on-device-first mode (automatic fallback when the on-device
+        // model is unavailable and a key is stored), so the gate is on possibility, not
+        // just on the picker. One-time acknowledgement, persisted.
+        let cloudPathPossible = forceCloud || anthropicKey != nil || openAIKey != nil
+        if cloudPathPossible && !hasAcknowledgedCloudDataSharing {
+            lastStatusMessage = "Confirm cloud data sharing to continue."
+            showCloudConsentAlert = true
+            return
+        }
+
+        isGenerating = true
+        lastStatusMessage = "Scanning ActivityWatch history…"
 
         let config = WorkflowPipelineConfig(
             lookbackDays: self.lookbackDays,
@@ -149,28 +170,47 @@ final class AppModel {
         NSWorkspace.shared.activateFileViewerSelecting([script.url])
     }
 
+    // Keychain operations can fail (full keychain, permission prompts declined, etc.) —
+    // surface the error and only flip state on success, so the UI never claims a key is
+    // stored when it is not.
     func saveAnthropicKey() {
         guard !anthropicAPIKeyDraft.isEmpty else { return }
-        try? keychainStore.saveSecret(anthropicAPIKeyDraft, account: Self.anthropicKeychainAccount)
-        isAnthropicKeyStored = true
-        anthropicAPIKeyDraft = ""
+        do {
+            try keychainStore.saveSecret(anthropicAPIKeyDraft, account: Self.anthropicKeychainAccount)
+            isAnthropicKeyStored = true
+            anthropicAPIKeyDraft = ""
+        } catch {
+            lastErrorMessage = "Could not save Anthropic key to Keychain: \(error.localizedDescription)"
+        }
     }
 
     func clearAnthropicKey() {
-        try? keychainStore.deleteSecret(account: Self.anthropicKeychainAccount)
-        isAnthropicKeyStored = false
+        do {
+            try keychainStore.deleteSecret(account: Self.anthropicKeychainAccount)
+            isAnthropicKeyStored = false
+        } catch {
+            lastErrorMessage = "Could not remove Anthropic key from Keychain: \(error.localizedDescription)"
+        }
     }
 
     func saveOpenAIKey() {
         guard !openAIAPIKeyDraft.isEmpty else { return }
-        try? keychainStore.saveSecret(openAIAPIKeyDraft, account: Self.openAIKeychainAccount)
-        isOpenAIKeyStored = true
-        openAIAPIKeyDraft = ""
+        do {
+            try keychainStore.saveSecret(openAIAPIKeyDraft, account: Self.openAIKeychainAccount)
+            isOpenAIKeyStored = true
+            openAIAPIKeyDraft = ""
+        } catch {
+            lastErrorMessage = "Could not save OpenAI key to Keychain: \(error.localizedDescription)"
+        }
     }
 
     func clearOpenAIKey() {
-        try? keychainStore.deleteSecret(account: Self.openAIKeychainAccount)
-        isOpenAIKeyStored = false
+        do {
+            try keychainStore.deleteSecret(account: Self.openAIKeychainAccount)
+            isOpenAIKeyStored = false
+        } catch {
+            lastErrorMessage = "Could not remove OpenAI key from Keychain: \(error.localizedDescription)"
+        }
     }
 
     private func refreshGeneratedScripts() {
@@ -179,6 +219,11 @@ final class AppModel {
     }
 
     private func persistPreferences() {
-        preferencesStore.save(AppPreferences(lookbackDays: lookbackDays, minOccurrences: minOccurrences, providerMode: providerMode))
+        preferencesStore.save(AppPreferences(
+            lookbackDays: lookbackDays,
+            minOccurrences: minOccurrences,
+            providerMode: providerMode,
+            hasAcknowledgedCloudDataSharing: hasAcknowledgedCloudDataSharing
+        ))
     }
 }

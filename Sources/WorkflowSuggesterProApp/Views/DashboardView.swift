@@ -17,6 +17,19 @@ struct DashboardView: View {
             .padding(20)
         }
         .frame(minWidth: 700, minHeight: 500)
+        .alert("Share Window Titles with a Cloud Provider?", isPresented: cloudConsentBinding) {
+            Button("Share and Continue", action: appModel.acknowledgeCloudDataSharing)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("When the cloud path runs, app names and window titles (truncated to 40 characters) are sent to Anthropic/OpenAI. This happens when you force a cloud provider, or automatically if on-device generation is unavailable and an API key is stored. On-device generation keeps everything on this Mac.")
+        }
+    }
+
+    private var cloudConsentBinding: Binding<Bool> {
+        Binding(
+            get: { appModel.showCloudConsentAlert },
+            set: { appModel.showCloudConsentAlert = $0 }
+        )
     }
 
     private var header: some View {

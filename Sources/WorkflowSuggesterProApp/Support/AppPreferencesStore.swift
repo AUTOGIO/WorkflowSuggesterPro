@@ -4,8 +4,28 @@ struct AppPreferences: Codable, Sendable {
     var lookbackDays: Int
     var minOccurrences: Int
     var providerMode: AppModel.ProviderMode
+    /// One-time consent: the user has acknowledged that the cloud path transmits app names
+    /// and truncated window titles to Anthropic/OpenAI.
+    var hasAcknowledgedCloudDataSharing: Bool
 
     static let defaults = AppPreferences(lookbackDays: 14, minOccurrences: 4, providerMode: .onDeviceFirst)
+
+    init(lookbackDays: Int, minOccurrences: Int, providerMode: AppModel.ProviderMode, hasAcknowledgedCloudDataSharing: Bool = false) {
+        self.lookbackDays = lookbackDays
+        self.minOccurrences = minOccurrences
+        self.providerMode = providerMode
+        self.hasAcknowledgedCloudDataSharing = hasAcknowledgedCloudDataSharing
+    }
+
+    // Tolerant decoding: preferences written by older app versions lack newer keys —
+    // decodeIfPresent keeps those loads working instead of falling back to full defaults.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        lookbackDays = try container.decodeIfPresent(Int.self, forKey: .lookbackDays) ?? 14
+        minOccurrences = try container.decodeIfPresent(Int.self, forKey: .minOccurrences) ?? 4
+        providerMode = try container.decodeIfPresent(AppModel.ProviderMode.self, forKey: .providerMode) ?? .onDeviceFirst
+        hasAcknowledgedCloudDataSharing = try container.decodeIfPresent(Bool.self, forKey: .hasAcknowledgedCloudDataSharing) ?? false
+    }
 }
 
 // Not Sendable: UserDefaults doesn't conform, and this type is only ever touched from

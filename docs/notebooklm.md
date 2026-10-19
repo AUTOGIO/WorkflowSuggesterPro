@@ -6,7 +6,7 @@ Dedicated notebook: [WorkflowSuggesterPro](https://notebook.google.com/notebook/
 ID: `88b68b2b-6306-438b-a717-c351ff60ccf4`  
 MCP library id: `workflowsuggesterpro`
 
-Canonical truth: `AGENTS.md`, `README.md`, `docs/REPOSITORY_AUDIT.md`, source under `Sources/`.  
+Canonical truth: `AGENTS.md`, `README.md`, `docs/AUDIT_REPORT.md` (current audit; the superseded first audit lives in `archive/REPOSITORY_AUDIT.md`), source under `Sources/`.  
 Cursor brief: `.cursor/rules/architecture-brief.mdc`  
 Standing prompts: [`notebooklm-standing-prompts.md`](notebooklm-standing-prompts.md)
 
@@ -16,7 +16,7 @@ Standing prompts: [`notebooklm-standing-prompts.md`](notebooklm-standing-prompts
 |------|-----|
 | `README.md` | Product purpose, run/env |
 | `AGENTS.md` | Layout / hygiene rules |
-| `docs/REPOSITORY_AUDIT.md` | Architecture + known risks |
+| `docs/AUDIT_REPORT.md` | Current architecture + known risks |
 | `docs/notebooklm-standing-prompts.md` | Operating contract |
 
 **Skip:** `Tests/`, `archive/`, `Package.swift`, `.build/`, `dist/`, secrets, Keychain dumps. NotebookLM does not accept SwiftPM manifests / binaries as fontes.

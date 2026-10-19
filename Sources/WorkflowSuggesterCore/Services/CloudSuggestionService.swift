@@ -7,9 +7,9 @@ public struct CloudSuggestionService: Sendable {
         self.environment = environment
     }
 
-    public func generateSuggestions(for workflows: [RecurringWorkflow]) async throws -> [SuggestionResult] {
+    public func generateSuggestions(for workflows: [RecurringWorkflow], lookbackDays: Int = 14) async throws -> [SuggestionResult] {
         let provider = try selectProvider()
-        let basePrompt = WorkflowPromptFormatting.jsonPrompt(for: workflows)
+        let basePrompt = WorkflowPromptFormatting.jsonPrompt(for: workflows, lookbackDays: lookbackDays)
         var lastError: Error = LLMProviderError.invalidResponse("cloud generation produced no attempts")
 
         for attempt in 1...2 {

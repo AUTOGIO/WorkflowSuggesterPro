@@ -1,6 +1,6 @@
 # WorkflowSuggesterPro
 
-macOS app that reads recent window activity from local [ActivityWatch](https://activitywatch.net), finds recurring app/window patterns, and asks an LLM (on-device Apple Foundation Models, with cloud fallback) to suggest automations. Suggestions are written as commented, reviewable shell scripts.
+macOS app that reads recent window activity from local [ActivityWatch](https://activitywatch.net), finds recurring app/window patterns, and asks an LLM (on-device Apple Foundation Models, with cloud fallback) to suggest automations. Suggestions are written as reviewable shell scripts — never executed by the app. Lines outside a small command allow-list (`open`, `cp`, `rsync`, `mkdir`, `osascript`, `shortcuts`, `echo`) are commented out as `# BLOCKED (review needed):` before writing.
 
 ## Requirements
 
@@ -40,10 +40,19 @@ Generated scripts land in `~/Library/Application Support/WorkflowSuggesterPro/Ge
 |----------|-------------|---------|
 | `ANTHROPIC_API_KEY` | Anthropic API key for cloud fallback | — |
 | `OPENAI_API_KEY` | OpenAI API key for cloud fallback | — |
-| `WORKFLOWSUGGESTER_FORCE_CLOUD` | Set to any value to skip on-device and use cloud | — |
+| `WORKFLOWSUGGESTER_FORCE_CLOUD` | Presence-based: any value — even `0` or `false` — skips on-device and uses cloud. Unset to disable. | — |
 | `WORKFLOWSUGGESTER_PROVIDER` | Force `anthropic` or `openai` | auto-detect |
 | `ANTHROPIC_MODEL` | Override Anthropic model | `claude-sonnet-4-5` |
 | `OPENAI_MODEL` | Override OpenAI model | `gpt-4o-mini` |
+
+These variables apply to the **CLI only**. The GUI reads API keys from the macOS Keychain (Preferences → Cloud API Keys) and ignores the process environment entirely — including `ANTHROPIC_MODEL` / `OPENAI_MODEL` overrides.
+
+## Privacy
+
+- **On-device path (default):** everything stays on this Mac — ActivityWatch data, prompts, and responses never leave the machine.
+- **Cloud path** (forced, or automatic fallback when the on-device model is unavailable and a key is configured): app names and window titles — truncated to 40 characters — are sent to Anthropic/OpenAI. The GUI asks for a one-time acknowledgement before the first cloud-capable run.
+- Cloud fallback triggers only when the on-device model is **unavailable**; other on-device generation errors abort the run rather than falling back.
+- Generated scripts are written `0644` (non-executable) to `~/Library/Application Support/WorkflowSuggesterPro/GeneratedAutomations/`. Review before running — `sh script.sh` runs regardless of the exec bit.
 
 ## Where things live
 

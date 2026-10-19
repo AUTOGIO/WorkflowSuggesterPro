@@ -19,9 +19,15 @@ public struct AutomationScriptWriter: Sendable {
         guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             throw AutomationScriptWriterError.noApplicationSupportDirectory
         }
-        outputDirectory = appSupport
+        try self.init(outputDirectory: appSupport
             .appendingPathComponent("WorkflowSuggesterPro", isDirectory: true)
-            .appendingPathComponent("GeneratedAutomations", isDirectory: true)
+            .appendingPathComponent("GeneratedAutomations", isDirectory: true))
+    }
+
+    /// Injectable output directory — tests point this at a temp directory so they never
+    /// touch the real ~/Library/Application Support/... tree.
+    public init(outputDirectory: URL) throws {
+        self.outputDirectory = outputDirectory
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
     }
 
@@ -30,7 +36,7 @@ public struct AutomationScriptWriter: Sendable {
         var writtenURLs: [URL] = []
         for (index, suggestion) in suggestions.enumerated() {
             let filename = "\(stamp)-\(index)-\(Self.slugify(suggestion.title)).sh"
-            let fileURL = outputDirectory.appendingPathComponent(filename)
+            let fileURL = uniqueURL(for: filename)
             try Self.scriptContents(for: suggestion).write(to: fileURL, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: fileURL.path)
             writtenURLs.append(fileURL)
@@ -38,15 +44,38 @@ public struct AutomationScriptWriter: Sendable {
         return writtenURLs
     }
 
+    /// Two runs finishing in the same second would otherwise silently overwrite each
+    /// other's same-index files — append a counter suffix instead.
+    private func uniqueURL(for filename: String) -> URL {
+        var candidate = outputDirectory.appendingPathComponent(filename)
+        var counter = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            let base = filename.hasSuffix(".sh") ? String(filename.dropLast(3)) : filename
+            candidate = outputDirectory.appendingPathComponent("\(base)-\(counter).sh")
+            counter += 1
+        }
+        return candidate
+    }
+
+    /// First tokens the prompt contract (`WorkflowPromptFormatting.instruction`) allows in
+    /// generated implementations, plus `echo` for harmless placeholders. Anything else is
+    /// commented out for human review rather than written as a live command.
+    private static let allowedFirstTokens: Set<String> = [
+        "open", "cp", "rsync", "mkdir", "osascript", "shortcuts", "echo",
+    ]
+
     private static func scriptContents(for suggestion: SuggestionResult) -> String {
+        // Comment lines stay commented: a cautious model's "# do X later" is reviewable
+        // commentary, not a command — earlier versions uncommented it, which turned prose
+        // into live shell. Non-comment lines must pass the first-token allow-list.
         let body = suggestion.implementation
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { line -> String in
-                var trimmed = String(line).trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("# ") {
-                    trimmed = String(trimmed.dropFirst(2))
-                }
-                return trimmed
+                let trimmed = String(line).trimmingCharacters(in: .whitespaces)
+                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return trimmed }
+                return usesOnlyAllowedCommands(trimmed)
+                    ? trimmed
+                    : "# BLOCKED (review needed): \(trimmed)"
             }
             .joined(separator: "\n")
 
@@ -61,6 +90,25 @@ public struct AutomationScriptWriter: Sendable {
         #
         \(body)
         """
+    }
+
+    /// Splits a line on shell command separators (`&&`, `||`, `;`, `|`) and requires every
+    /// segment's first token to be allow-listed — so `echo ok && rm -rf ~` is blocked even
+    /// though `echo` itself is allowed. A false positive (e.g. a `|` inside an osascript
+    /// string) costs one commented line, which the review step can restore.
+    private static func usesOnlyAllowedCommands(_ line: String) -> Bool {
+        let segments = line
+            .replacingOccurrences(of: "&&", with: ";")
+            .replacingOccurrences(of: "||", with: ";")
+            .split(whereSeparator: { $0 == ";" || $0 == "|" })
+        return segments.allSatisfy { segment in
+            guard let token = segment
+                .trimmingCharacters(in: .whitespaces)
+                .split(separator: " ", maxSplits: 1)
+                .first
+            else { return true }
+            return allowedFirstTokens.contains(String(token))
+        }
     }
 
     private static func slugify(_ title: String) -> String {

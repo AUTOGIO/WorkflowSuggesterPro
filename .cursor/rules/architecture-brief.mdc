@@ -5,7 +5,7 @@ alwaysApply: true
 
 # WorkflowSuggesterPro — Engineering Brief
 
-Distilled from NotebookLM fontes (`README.md`, `AGENTS.md`, `docs/REPOSITORY_AUDIT.md`, `docs/notebooklm-standing-prompts.md`). Refresh when those change (see `docs/notebooklm.md`).
+Distilled from NotebookLM fontes (`README.md`, `AGENTS.md`, `docs/AUDIT_REPORT.md`, `docs/notebooklm-standing-prompts.md`). Refresh when those change (see `docs/notebooklm.md`). The superseded first audit lives in `archive/REPOSITORY_AUDIT.md`.
 
 ## Constraints
 
@@ -18,9 +18,11 @@ Distilled from NotebookLM fontes (`README.md`, `AGENTS.md`, `docs/REPOSITORY_AUD
 ## Current decisions
 
 - Three targets: `WorkflowSuggesterCore` (shared), `WorkflowSuggesterPro` (CLI), `WorkflowSuggesterProApp` (SwiftUI Dock + menu bar)
-- Pipeline: AW window events (14 days) → AFK filter → recurrence (≥4) → top 5 workflows → LLM → `AutomationScriptWriter`
-- LLM order: on-device Apple Foundation Models, then cloud Anthropic/OpenAI fallback (`WORKFLOWSUGGESTER_FORCE_CLOUD` / `WORKFLOWSUGGESTER_PROVIDER`)
-- Output path: `~/Library/Application Support/WorkflowSuggesterPro/GeneratedAutomations/`
+- Pipeline: AW window events (lookback configurable, default 14 days) → AFK filter → recurrence (≥4) → top 5 workflows → LLM → `AutomationScriptWriter`
+- LLM order: on-device Apple Foundation Models, then cloud Anthropic/OpenAI fallback (`WORKFLOWSUGGESTER_FORCE_CLOUD` / `WORKFLOWSUGGESTER_PROVIDER`); fallback triggers only on on-device *unavailability* — other on-device errors abort the run
+- Generated scripts pass a first-token allow-list (`open`, `cp`, `rsync`, `mkdir`, `osascript`, `shortcuts`, `echo`); other lines are commented out as `# BLOCKED (review needed):`, and model comment lines stay commented
+- GUI gates the first cloud-capable run behind a one-time data-sharing acknowledgement (window titles leave the Mac on the cloud path)
+- Output path: `~/Library/Application Support/WorkflowSuggesterPro/GeneratedAutomations/` (scripts written `0644`, never executed by the app)
 - Persistent state is minimal: UserDefaults preferences + Keychain keys + generated scripts (no DB)
 
 ## Conventions
@@ -35,15 +37,20 @@ Distilled from NotebookLM fontes (`README.md`, `AGENTS.md`, `docs/REPOSITORY_AUD
 - Do not upload toolchain files (`Package.swift`), binaries, `.build/`, or `dist/` as NotebookLM fontes
 - Do not invent new product scope (background daemons, App Store packaging) unless docs say so
 
-## Known gaps (from audit — do not soft-pedal)
+## Known gaps (verified 2026-09-14 against commit 5a0eb59 + remediation — do not soft-pedal)
 
-- AUDIT-001: tracked `dist/` binary (gitignore already lists it; stop tracking)
-- AUDIT-002: no timeouts on AW / LLM `URLSession` requests
-- AUDIT-003: generated scripts default `chmod 755` (prefer non-executable until user enables)
-- Limited tests for LLM/JSON/script-writer paths
+Resolved (do not re-report): no tracked `dist/` binary; AW (30 s/60 s) and LLM (120 s) timeouts exist; scripts write `0644`; JSON-extraction and script-writer tests exist (31 tests total); CLI/GUI share `WorkflowPipeline`.
+
+Still open:
+
+- Cloud path sends app names + 40-char-truncated window titles to Anthropic/OpenAI — GUI has a one-time consent gate; CLI notice is only the status line
+- No tests for the network layers (`ActivityWatchService`, providers) or `selectProvider` precedence
+- `WORKFLOWSUGGESTER_FORCE_CLOUD` is presence-based — even `=0`/`=false` forces cloud (CLI only)
+- GUI reads API keys from Keychain only and ignores the process environment (including `ANTHROPIC_MODEL`/`OPENAI_MODEL`); CLI reads env only
+- `AFKFilter` is O(window × afk) — fine at personal scale
+- Operational blocker: ActivityWatch not installed/running on the dev machine (see `docs/INSTALL_PLAN.md`)
 
 ## Open questions
 
-- Keep or permanently drop committed `dist/` artifacts from history
-- Purpose of empty `reports/` (if still present)
 - Whether GUI distribution will ever need code-signing beyond personal use
+- Whether the cloud path should stay unconfigured (strongest privacy posture) or keep a configured fallback
