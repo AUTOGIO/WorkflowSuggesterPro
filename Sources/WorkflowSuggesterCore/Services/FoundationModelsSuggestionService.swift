@@ -60,6 +60,19 @@ public struct FoundationModelsSuggestionService: Sendable {
                 return try CloudJSONExtraction.parseSuggestions(from: result.content)
             } catch {
                 lastError = error
+                // #region agent log
+                DebugSessionLog.write(
+                    hypothesisId: "A-B",
+                    location: "FoundationModelsSuggestionService.generateSuggestions",
+                    message: "on-device attempt failed",
+                    data: [
+                        "attempt": String(attempt),
+                        "errorType": String(describing: type(of: error)),
+                        "isJSONParseFailure": String(CloudJSONExtraction.isJSONParseFailure(error)),
+                        "error": String(String(describing: error).prefix(300)),
+                    ]
+                )
+                // #endregion
                 guard attempt == 1, CloudJSONExtraction.isJSONParseFailure(error) else { throw error }
             }
         }

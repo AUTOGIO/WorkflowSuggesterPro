@@ -17,8 +17,8 @@ INFO_PLIST="$APP_CONTENTS/Info.plist"
 
 pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 
-swift build --product "$APP_NAME"
-BUILD_BINARY="$(swift build --show-bin-path)/$APP_NAME"
+swift build --product "$APP_NAME" --arch arm64
+BUILD_BINARY="$(swift build --arch arm64 --show-bin-path)/$APP_NAME"
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS"
@@ -46,12 +46,15 @@ cat >"$INFO_PLIST" <<PLIST
   <string>1</string>
   <key>LSMinimumSystemVersion</key>
   <string>$MIN_SYSTEM_VERSION</string>
+  <key>NSAccessibilityUsageDescription</key>
+  <string>WorkflowSuggester Pro reads the focused window title of the frontmost app to find repeated workflows. Titles stay on this Mac.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
 </dict>
 </plist>
 PLIST
 # Deliberately NO LSUIElement key — Dock-visible per the chosen app shape.
+/usr/bin/codesign -s - --force "$APP_BUNDLE"
 
 open_app() {
   /usr/bin/open -n "$APP_BUNDLE"

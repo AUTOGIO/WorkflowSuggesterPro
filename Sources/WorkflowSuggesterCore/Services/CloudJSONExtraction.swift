@@ -12,6 +12,18 @@ enum CloudJSONExtraction {
         if let parsed = decodeSuggestions(from: jsonSlice) {
             return parsed
         }
+        // #region agent log
+        DebugSessionLog.write(
+            hypothesisId: "A-C-D",
+            location: "CloudJSONExtraction.parseSuggestions",
+            message: "strict decode failed",
+            data: [
+                "jsonPrefix": String(jsonSlice.prefix(400)),
+                "firstObjectKeys": firstObjectKeys(in: jsonSlice),
+                "textPrefix": String(text.prefix(200)),
+            ]
+        )
+        // #endregion
         // On-device models copy `tell application "Cursor"` into a JSON string and drop the
         // backslashes. That is the "Unexpected character 'C'" (or 'F' for Finder) failure.
         let repaired = repairUnescapedQuotes(in: jsonSlice)
@@ -20,6 +32,15 @@ enum CloudJSONExtraction {
             return try JSONDecoder().decode([CloudSuggestionResult].self, from: data).map { $0.toSuggestionResult() }
         }
         return parsed
+    }
+
+    private static func firstObjectKeys(in json: String) -> String {
+        guard let data = json.data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              let first = array.first else {
+            return "not-an-array-of-objects"
+        }
+        return first.keys.sorted().joined(separator: ",")
     }
 
     private static func decodeSuggestions(from json: String) -> [SuggestionResult]? {

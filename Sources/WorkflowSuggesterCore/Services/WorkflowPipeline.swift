@@ -5,6 +5,7 @@ public struct WorkflowPipelineConfig: Sendable {
     public let minOccurrences: Int
     public let maxWorkflowsInPrompt: Int
     public let forceCloud: Bool
+    public let cloudDataSharingAcknowledged: Bool
     public let environment: [String: String]
 
     public init(
@@ -12,12 +13,14 @@ public struct WorkflowPipelineConfig: Sendable {
         minOccurrences: Int = 4,
         maxWorkflowsInPrompt: Int = 5,
         forceCloud: Bool = false,
+        cloudDataSharingAcknowledged: Bool = false,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) {
         self.lookbackDays = lookbackDays
         self.minOccurrences = minOccurrences
         self.maxWorkflowsInPrompt = maxWorkflowsInPrompt
         self.forceCloud = forceCloud
+        self.cloudDataSharingAcknowledged = cloudDataSharingAcknowledged
         self.environment = environment
     }
 }
@@ -35,24 +38,45 @@ public struct PipelineResult: Sendable {
 }
 
 public struct WorkflowPipeline: Sendable {
-    public init() {}
+    private let historyDirectory: URL?
+
+    public init(historyDirectory: URL? = nil) {
+        self.historyDirectory = historyDirectory
+    }
 
     public func run(
         config: WorkflowPipelineConfig,
         onStatus: @Sendable (String) async -> Void = { _ in }
     ) async throws -> PipelineResult {
-        let awService = ActivityWatchService()
-        let bucketId = try await awService.discoverWindowBucket()
-        let since = Date().addingTimeInterval(-Double(config.lookbackDays) * 86400)
-        let windowEvents = try await awService.fetchEvents(bucketId: bucketId, since: since)
+        let store: ActivityHistoryStore
+        if let historyDirectory {
+            store = try ActivityHistoryStore(directory: historyDirectory)
+        } else {
+            store = try ActivityHistoryStore()
+        }
 
-        let events: [AWEvent]
-        do {
-            let afkBucketId = try await awService.discoverAFKBucket()
-            let afkEvents = try await awService.fetchEvents(bucketId: afkBucketId, since: since)
+        let since = Date().addingTimeInterval(-Double(config.lookbackDays) * 86400)
+        let loaded = try store.load(since: since)
+        let windowEvents = loaded.filter { $0.kind == .window }
+        let afkEvents = loaded.filter { $0.kind == .afk }
+
+        if windowEvents.isEmpty {
+            if AccessibilityPermission.isTrusted {
+                await onStatus("No local activity history in the last \(config.lookbackDays) days. Open WorkflowSuggester Pro and start tracking. History is recorded only while the app is open.")
+            } else {
+                await onStatus(AccessibilityPermission.deniedMessage)
+            }
+        } else if windowEvents.allSatisfy({ ($0.title ?? "").isEmpty }), !AccessibilityPermission.isTrusted {
+            await onStatus(AccessibilityPermission.deniedMessage)
+        }
+
+        let events: [ActivityEvent]
+        if afkEvents.contains(where: { $0.status == "not-afk" }) {
             events = AFKFilter().filterToActive(windowEvents: windowEvents, afkEvents: afkEvents)
-        } catch {
-            await onStatus("AFK bucket unavailable (\(error)); using unfiltered window events.")
+        } else if !windowEvents.isEmpty {
+            await onStatus("No active intervals recorded; using unfiltered window events.")
+            events = windowEvents
+        } else {
             events = windowEvents
         }
 
@@ -67,9 +91,7 @@ public struct WorkflowPipeline: Sendable {
         let source: GenerationSource
 
         if config.forceCloud {
-            await onStatus("Using cloud provider…")
-            suggestions = try await CloudSuggestionService(environment: config.environment)
-                .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
+            suggestions = try await cloudSuggestions(for: promptWorkflows, config: config, onStatus: onStatus, status: "Using cloud provider…")
             source = .cloud(provider: config.environment["WORKFLOWSUGGESTER_PROVIDER"] ?? "auto")
         } else if #available(macOS 26.0, iOS 26.0, *) {
             do {
@@ -78,15 +100,21 @@ public struct WorkflowPipeline: Sendable {
                     .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
                 source = .onDevice
             } catch let error as FoundationModelsSuggestionError {
-                await onStatus("On-device unavailable (\(error.description)). Falling back to cloud…")
-                suggestions = try await CloudSuggestionService(environment: config.environment)
-                    .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
+                suggestions = try await cloudSuggestions(
+                    for: promptWorkflows,
+                    config: config,
+                    onStatus: onStatus,
+                    status: "On-device unavailable (\(error.description)). Falling back to cloud…"
+                )
                 source = .cloud(provider: config.environment["WORKFLOWSUGGESTER_PROVIDER"] ?? "auto")
             }
         } else {
-            await onStatus("On-device not available on this OS. Using cloud provider…")
-            suggestions = try await CloudSuggestionService(environment: config.environment)
-                .generateSuggestions(for: promptWorkflows, lookbackDays: config.lookbackDays)
+            suggestions = try await cloudSuggestions(
+                for: promptWorkflows,
+                config: config,
+                onStatus: onStatus,
+                status: "On-device not available on this OS. Using cloud provider…"
+            )
             source = .cloud(provider: config.environment["WORKFLOWSUGGESTER_PROVIDER"] ?? "auto")
         }
 
@@ -99,5 +127,19 @@ public struct WorkflowPipeline: Sendable {
             writtenScriptURLs: paths,
             source: source
         )
+    }
+
+    private func cloudSuggestions(
+        for workflows: [RecurringWorkflow],
+        config: WorkflowPipelineConfig,
+        onStatus: @Sendable (String) async -> Void,
+        status: String
+    ) async throws -> [SuggestionResult] {
+        guard config.cloudDataSharingAcknowledged else {
+            throw CloudDataSharingError.consentRequired
+        }
+        await onStatus(status)
+        return try await CloudSuggestionService(environment: config.environment)
+            .generateSuggestions(for: workflows, lookbackDays: config.lookbackDays)
     }
 }

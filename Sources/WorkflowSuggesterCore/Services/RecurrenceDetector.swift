@@ -3,7 +3,7 @@ import Foundation
 public struct RecurrenceDetector: Sendable {
     public init() {}
 
-    public func detect(events: [AWEvent], minOccurrences: Int) -> [RecurringWorkflow] {
+    public func detect(events: [ActivityEvent], minOccurrences: Int) -> [RecurringWorkflow] {
         struct Accumulator {
             var app: String
             var title: String
@@ -14,8 +14,9 @@ public struct RecurrenceDetector: Sendable {
         var accumulators: [String: Accumulator] = [:]
 
         for event in events {
-            guard let app = event.data["app"]?.stringValue,
-                  let title = event.data["title"]?.stringValue,
+            guard event.kind == .window,
+                  let app = event.app,
+                  let title = event.title,
                   !app.isEmpty, !title.isEmpty else { continue }
             let key = "\(app)::\(title)"
             var accumulator = accumulators[key] ?? Accumulator(app: app, title: title)

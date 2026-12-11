@@ -64,20 +64,28 @@ public struct AutomationScriptWriter: Sendable {
         "open", "cp", "rsync", "mkdir", "osascript", "shortcuts", "echo",
     ]
 
+    private static let maxImplementationLines = 40
+    private static let maxLineLength = 500
+    private static let maxBlockedCommentLength = 200
+
     private static func scriptContents(for suggestion: SuggestionResult) -> String {
         // Comment lines stay commented: a cautious model's "# do X later" is reviewable
         // commentary, not a command — earlier versions uncommented it, which turned prose
-        // into live shell. Non-comment lines must pass the first-token allow-list.
-        let body = suggestion.implementation
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line -> String in
-                let trimmed = String(line).trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return trimmed }
-                return usesOnlyAllowedCommands(trimmed)
-                    ? trimmed
-                    : "# BLOCKED (review needed): \(trimmed)"
+        // into live shell. Non-comment lines must pass the first-token allow-list and a
+        // length bound. Over-long implementations are commented out rather than written live.
+        let rawLines = suggestion.implementation.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let body = rawLines.enumerated().map { index, line -> String in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if index >= maxImplementationLines {
+                return blockedComment(trimmed.isEmpty ? "(extra line)" : trimmed)
             }
-            .joined(separator: "\n")
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { return trimmed }
+            if trimmed.count > maxLineLength || !usesOnlyAllowedCommands(trimmed) {
+                return blockedComment(trimmed)
+            }
+            return trimmed
+        }
+        .joined(separator: "\n")
 
         return """
         #!/bin/sh
@@ -109,6 +117,13 @@ public struct AutomationScriptWriter: Sendable {
             else { return true }
             return allowedFirstTokens.contains(String(token))
         }
+    }
+
+    private static func blockedComment(_ line: String) -> String {
+        let prefix = "# BLOCKED (review needed): "
+        let room = max(0, maxBlockedCommentLength - prefix.count)
+        let clipped = line.count > room ? String(line.prefix(room)) : line
+        return prefix + clipped
     }
 
     private static func slugify(_ title: String) -> String {

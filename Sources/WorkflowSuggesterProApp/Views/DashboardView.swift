@@ -3,11 +3,13 @@ import WorkflowSuggesterCore
 
 struct DashboardView: View {
     @Environment(AppModel.self) private var appModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                trackingSection
                 statusSection
                 recurringWorkflowsSection
                 suggestionsSection
@@ -17,6 +19,13 @@ struct DashboardView: View {
             .padding(20)
         }
         .frame(minWidth: 700, minHeight: 500)
+        .onAppear {
+            appModel.refreshAccessibilityStatus()
+            MenuBarController.shared.install(appModel: appModel) {
+                openWindow(id: AppScene.dashboard)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
         .alert("Share Window Titles with a Cloud Provider?", isPresented: cloudConsentBinding) {
             Button("Share and Continue", action: appModel.acknowledgeCloudDataSharing)
             Button("Cancel", role: .cancel) {}
@@ -36,9 +45,41 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("WorkflowSuggester Pro")
                 .font(.largeTitle.bold())
-            Text("Recurring workflows detected from ActivityWatch, with automation suggestions.")
+            Text("Recurring workflows from on-device activity, with automation suggestions.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var trackingSection: some View {
+        GroupBox("Activity Tracking") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Button(appModel.isTracking ? "Stop Tracking" : "Start Tracking") {
+                        if appModel.isTracking {
+                            appModel.stopTracking()
+                        } else {
+                            appModel.startTracking()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Text(appModel.accessibilityTrusted ? "App control granted" : "App control not granted")
+                        .font(.caption)
+                        .foregroundStyle(appModel.accessibilityTrusted ? Color.green : Color.orange)
+
+                    if !appModel.accessibilityTrusted {
+                        Button("Open System Settings") {
+                            appModel.openAccessibilitySettings()
+                        }
+                    }
+                }
+                Text("Tracking runs only while this app is open. It records the frontmost app and, with Accessibility permission, the focused window title. Nothing is installed as a background agent. History stays on this Mac and is pruned to the lookback window.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
         }
     }
 
@@ -148,7 +189,7 @@ struct DashboardView: View {
                 .foregroundStyle(.secondary)
             DisclosureGroup("Implementation") {
                 Text(suggestion.implementation)
-                    .font(.system(.body, design: .monospaced))
+                    .font(.body.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 4)

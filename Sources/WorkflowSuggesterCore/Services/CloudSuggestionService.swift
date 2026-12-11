@@ -27,7 +27,7 @@ public struct CloudSuggestionService: Sendable {
         throw lastError
     }
 
-    private func selectProvider() throws -> any LLMProvider {
+    func selectProvider() throws -> any LLMProvider {
         let anthropic = AnthropicProvider(environment: environment)
         let openAI = OpenAIProvider(environment: environment)
 

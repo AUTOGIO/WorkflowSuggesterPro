@@ -4,21 +4,22 @@ import Testing
 
 private let epoch = Date(timeIntervalSince1970: 1_800_000_000)
 
-private func windowEvent(at offset: TimeInterval, duration: Double = 60) -> AWEvent {
-    AWEvent(
-        id: nil,
+private func windowEvent(at offset: TimeInterval, duration: Double = 60) -> ActivityEvent {
+    ActivityEvent(
         timestamp: epoch.addingTimeInterval(offset),
         duration: duration,
-        data: ["app": .string("Xcode"), "title": .string("Test")]
+        kind: .window,
+        app: "Xcode",
+        title: "Test"
     )
 }
 
-private func afkEvent(status: String, at offset: TimeInterval, duration: Double) -> AWEvent {
-    AWEvent(
-        id: nil,
+private func afkEvent(status: String, at offset: TimeInterval, duration: Double) -> ActivityEvent {
+    ActivityEvent(
         timestamp: epoch.addingTimeInterval(offset),
         duration: duration,
-        data: ["status": .string(status)]
+        kind: .afk,
+        status: status
     )
 }
 

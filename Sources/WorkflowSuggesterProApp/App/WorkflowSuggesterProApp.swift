@@ -3,7 +3,8 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
+        // Do not call setActivationPolicy here. The bundle is already a regular,
+        // Dock-visible app, and changing the policy after launch removes the menu bar extra.
         DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
     }
 
@@ -17,18 +18,13 @@ struct WorkflowSuggesterProApp: App {
 
     var body: some Scene {
         WindowGroup("WorkflowSuggester Pro", id: AppScene.dashboard) {
-            DashboardView().environment(appModel)
+            DashboardView()
+                .environment(appModel)
         }
         .defaultSize(width: 900, height: 640)
 
         Settings {
             PreferencesView().environment(appModel)
-        }
-
-        MenuBarExtra {
-            MenuBarMenuView().environment(appModel)
-        } label: {
-            Label("WorkflowSuggester Pro", systemImage: "sparkles")
         }
     }
 }

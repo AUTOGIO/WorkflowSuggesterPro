@@ -21,7 +21,7 @@ struct PreferencesView: View {
                 Text("Automatic tries the on-device model first and falls back to cloud only if it's unavailable. Forcing a cloud provider always skips on-device.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("Privacy: on the cloud path, app names and window titles (truncated to 40 characters) are sent to the selected provider. On-device generation keeps everything on this Mac.")
+                Text("Privacy: on the cloud path, app names and window titles (truncated to 40 characters) are sent to the selected provider. On-device generation keeps everything on this Mac. The app asks once before the first cloud call — forced, or fallback when Apple Intelligence is unavailable — and saves that acknowledgement here. The CLI uses the same saved choice, or treats WORKFLOWSUGGESTER_CLOUD_CONSENT as acknowledged when the variable is present (any value, including 0 or false).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -41,13 +41,13 @@ struct PreferencesView: View {
                     onSave: appModel.saveOpenAIKey,
                     onClear: appModel.clearOpenAIKey
                 )
-                Text("Keys are stored in the macOS Keychain, not as environment variables — required because apps launched from the Dock don't inherit a Terminal session's exported variables.")
+                Text("Keys are stored in the macOS Keychain, not as environment variables — required because apps launched from the Dock don't inherit a Terminal session's exported variables. The CLI reads ANTHROPIC_API_KEY and OPENAI_API_KEY from the environment instead, and ignores the Keychain.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 420)
+        .frame(width: 520, height: 520)
     }
 
     private func apiKeyRow(

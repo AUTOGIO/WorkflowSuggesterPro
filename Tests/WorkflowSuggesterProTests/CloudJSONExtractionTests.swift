@@ -109,3 +109,15 @@ import Testing
     #expect(results[1].savings == "Low")
     #expect(results[2].savings == "Medium")
 }
+
+@Test func defaultsMissingSavingsToMedium() throws {
+    let json = """
+    [{"title":"Open Notes","rationale":"You return to Notes often","implementation":"open -a Notes"}]
+    """
+    let results = try CloudJSONExtraction.parseSuggestions(from: json)
+
+    #expect(results.count == 1)
+    #expect(results[0].title == "Open Notes")
+    #expect(results[0].implementation == "open -a Notes")
+    #expect(results[0].savings == "Medium")
+}

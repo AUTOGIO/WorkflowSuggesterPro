@@ -8,6 +8,14 @@ struct MenuBarMenuView: View {
     var body: some View {
         Button("Open Panel") { openPanel() }
 
+        Button(appModel.isTracking ? "Stop Tracking" : "Start Tracking") {
+            if appModel.isTracking {
+                appModel.stopTracking()
+            } else {
+                appModel.startTracking()
+            }
+        }
+
         Button(appModel.isGenerating ? "Regenerating…" : "Regenerate Now") {
             appModel.regenerate()
             openPanel()

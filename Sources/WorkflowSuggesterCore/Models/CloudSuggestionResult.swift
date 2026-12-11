@@ -9,6 +9,16 @@ struct CloudSuggestionResult: Codable, Sendable {
     let implementation: String
     let savings: String
 
+    // On-device models sometimes omit "savings" even when the prompt requires it.
+    // A missing or null value is Medium, the same bucket used for unrecognized text.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        title = try container.decode(String.self, forKey: .title)
+        rationale = try container.decode(String.self, forKey: .rationale)
+        implementation = try container.decode(String.self, forKey: .implementation)
+        savings = try container.decodeIfPresent(String.self, forKey: .savings) ?? "Medium"
+    }
+
     func toSuggestionResult() -> SuggestionResult {
         let normalizedSavings: String
         switch savings.lowercased() {

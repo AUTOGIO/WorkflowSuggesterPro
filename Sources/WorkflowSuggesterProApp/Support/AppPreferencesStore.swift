@@ -7,14 +7,23 @@ struct AppPreferences: Codable, Sendable {
     /// One-time consent: the user has acknowledged that the cloud path transmits app names
     /// and truncated window titles to Anthropic/OpenAI.
     var hasAcknowledgedCloudDataSharing: Bool
+    /// When true, the GUI resumes the in-process collector the next time it opens.
+    var isTrackingEnabled: Bool
 
     static let defaults = AppPreferences(lookbackDays: 14, minOccurrences: 4, providerMode: .onDeviceFirst)
 
-    init(lookbackDays: Int, minOccurrences: Int, providerMode: AppModel.ProviderMode, hasAcknowledgedCloudDataSharing: Bool = false) {
+    init(
+        lookbackDays: Int,
+        minOccurrences: Int,
+        providerMode: AppModel.ProviderMode,
+        hasAcknowledgedCloudDataSharing: Bool = false,
+        isTrackingEnabled: Bool = false
+    ) {
         self.lookbackDays = lookbackDays
         self.minOccurrences = minOccurrences
         self.providerMode = providerMode
         self.hasAcknowledgedCloudDataSharing = hasAcknowledgedCloudDataSharing
+        self.isTrackingEnabled = isTrackingEnabled
     }
 
     // Tolerant decoding: preferences written by older app versions lack newer keys —
@@ -25,6 +34,7 @@ struct AppPreferences: Codable, Sendable {
         minOccurrences = try container.decodeIfPresent(Int.self, forKey: .minOccurrences) ?? 4
         providerMode = try container.decodeIfPresent(AppModel.ProviderMode.self, forKey: .providerMode) ?? .onDeviceFirst
         hasAcknowledgedCloudDataSharing = try container.decodeIfPresent(Bool.self, forKey: .hasAcknowledgedCloudDataSharing) ?? false
+        isTrackingEnabled = try container.decodeIfPresent(Bool.self, forKey: .isTrackingEnabled) ?? false
     }
 }
 

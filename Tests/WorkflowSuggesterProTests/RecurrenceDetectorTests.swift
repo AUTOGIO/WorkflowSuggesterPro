@@ -2,12 +2,13 @@ import Foundation
 import Testing
 @testable import WorkflowSuggesterCore
 
-private func makeEvent(app: String, title: String, duration: Double = 60, at offset: TimeInterval = 0) -> AWEvent {
-    AWEvent(
-        id: nil,
+private func makeEvent(app: String, title: String, duration: Double = 60, at offset: TimeInterval = 0) -> ActivityEvent {
+    ActivityEvent(
         timestamp: Date(timeIntervalSince1970: 1_800_000_000 + offset),
         duration: duration,
-        data: ["app": .string(app), "title": .string(title)]
+        kind: .window,
+        app: app,
+        title: title
     )
 }
 
@@ -42,7 +43,7 @@ private func makeEvent(app: String, title: String, duration: Double = 60, at off
 }
 
 @Test func skipsEventsMissingAppOrTitle() throws {
-    let malformed = AWEvent(id: nil, timestamp: Date(), duration: 10, data: ["app": .string("Finder")])
+    let malformed = ActivityEvent(timestamp: Date(), duration: 10, kind: .window, app: "Finder")
     let events = Array(repeating: malformed, count: 5)
 
     let result = RecurrenceDetector().detect(events: events, minOccurrences: 1)

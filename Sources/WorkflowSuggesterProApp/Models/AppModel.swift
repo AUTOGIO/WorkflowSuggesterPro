@@ -32,10 +32,19 @@ final class AppModel {
     var showCloudConsentAlert = false
 
     // MARK: Preferences (persisted via AppPreferencesStore)
-    var lookbackDays: Int { didSet { persistPreferences() } }
+    var lookbackDays: Int {
+        didSet {
+            persistPreferences()
+            pruneHistory()
+        }
+    }
     var minOccurrences: Int { didSet { persistPreferences() } }
     var providerMode: ProviderMode { didSet { persistPreferences() } }
     var hasAcknowledgedCloudDataSharing: Bool { didSet { persistPreferences() } }
+    var isTrackingEnabled: Bool { didSet { persistPreferences() } }
+
+    var isTracking = false
+    var accessibilityTrusted: Bool
 
     // MARK: Cloud API keys (Keychain-backed)
     var anthropicAPIKeyDraft = ""
@@ -51,6 +60,9 @@ final class AppModel {
     private let keychainStore: any SecretStoring
     private var scriptsDirectoryURL: URL?
     private var generationTask: Task<Void, Never>?
+    private var terminateTask: Task<Void, Never>?
+    private var activationRefreshTask: Task<Void, Never>?
+    private var collector: NativeActivityCollector?
 
     init(
         preferencesStore: AppPreferencesStore = AppPreferencesStore(),
@@ -63,12 +75,32 @@ final class AppModel {
         minOccurrences = prefs.minOccurrences
         providerMode = prefs.providerMode
         hasAcknowledgedCloudDataSharing = prefs.hasAcknowledgedCloudDataSharing
+        isTrackingEnabled = prefs.isTrackingEnabled
+        accessibilityTrusted = AccessibilityPermission.resolvedTrust()
         isAnthropicKeyStored = (try? keychainStore.loadSecret(account: Self.anthropicKeychainAccount)) != nil
         isOpenAIKeyStored = (try? keychainStore.loadSecret(account: Self.openAIKeychainAccount)) != nil
 
         if let writer = try? AutomationScriptWriter() {
             scriptsDirectoryURL = writer.outputDirectoryURL
             refreshGeneratedScripts()
+        }
+
+        terminateTask = Task { @MainActor [weak self] in
+            let sequence = NotificationCenter.default.notifications(named: NSApplication.willTerminateNotification)
+            for await _ in sequence {
+                self?.stopTracking(disableResume: false)
+            }
+        }
+
+        activationRefreshTask = Task { @MainActor [weak self] in
+            let sequence = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
+            for await _ in sequence {
+                self?.refreshAccessibilityStatus()
+            }
+        }
+
+        if isTrackingEnabled {
+            startTracking()
         }
     }
 
@@ -121,13 +153,14 @@ final class AppModel {
         }
 
         isGenerating = true
-        lastStatusMessage = "Scanning ActivityWatch history…"
+        lastStatusMessage = "Scanning local activity history…"
 
         let config = WorkflowPipelineConfig(
             lookbackDays: self.lookbackDays,
             minOccurrences: self.minOccurrences,
             maxWorkflowsInPrompt: Self.maxWorkflowsInPrompt,
             forceCloud: forceCloud,
+            cloudDataSharingAcknowledged: hasAcknowledgedCloudDataSharing,
             environment: env
         )
 
@@ -159,6 +192,51 @@ final class AppModel {
                 }
             }
         }
+    }
+
+    func startTracking() {
+        let collector = self.collector ?? NativeActivityCollector()
+        self.collector = collector
+        collector.onEvents = { [weak self] events in
+            self?.persistActivity(events)
+        }
+        collector.start()
+        isTracking = true
+        isTrackingEnabled = true
+        refreshAccessibilityStatus()
+        if accessibilityTrusted {
+            lastStatusMessage = "Tracking activity on this Mac. History stays in Application Support."
+            lastErrorMessage = nil
+        } else {
+            lastStatusMessage = AccessibilityPermission.deniedMessage
+            lastErrorMessage = AccessibilityPermission.deniedMessage
+        }
+    }
+
+    func stopTracking(disableResume: Bool = true) {
+        collector?.stop()
+        isTracking = false
+        if disableResume {
+            isTrackingEnabled = false
+            lastStatusMessage = "Tracking stopped."
+        }
+    }
+
+    func refreshAccessibilityStatus() {
+        let trusted = AccessibilityPermission.resolvedTrust()
+        accessibilityTrusted = trusted
+        guard trusted, lastErrorMessage == AccessibilityPermission.deniedMessage else { return }
+        lastErrorMessage = nil
+        if lastStatusMessage == AccessibilityPermission.deniedMessage {
+            lastStatusMessage = isTracking
+                ? "Tracking activity on this Mac. History stays in Application Support."
+                : "Ready. Click Regenerate to scan recent activity."
+        }
+    }
+
+    func openAccessibilitySettings() {
+        AccessibilityPermission.openSystemSettings()
+        refreshAccessibilityStatus()
     }
 
     func revealScriptsFolder() {
@@ -218,12 +296,32 @@ final class AppModel {
         generatedScripts = GeneratedScriptsStore(directory: scriptsDirectoryURL).listScripts()
     }
 
+    private func persistActivity(_ events: [ActivityEvent]) {
+        do {
+            let store = try ActivityHistoryStore()
+            try store.append(events)
+            try store.prune(keepingEventsSince: lookbackCutoff)
+        } catch {
+            lastErrorMessage = "Could not save activity history: \(error)"
+        }
+    }
+
+    private func pruneHistory() {
+        guard let store = try? ActivityHistoryStore() else { return }
+        try? store.prune(keepingEventsSince: lookbackCutoff)
+    }
+
+    private var lookbackCutoff: Date {
+        Date().addingTimeInterval(-Double(lookbackDays) * 86_400)
+    }
+
     private func persistPreferences() {
         preferencesStore.save(AppPreferences(
             lookbackDays: lookbackDays,
             minOccurrences: minOccurrences,
             providerMode: providerMode,
-            hasAcknowledgedCloudDataSharing: hasAcknowledgedCloudDataSharing
+            hasAcknowledgedCloudDataSharing: hasAcknowledgedCloudDataSharing,
+            isTrackingEnabled: isTrackingEnabled
         ))
     }
 }
