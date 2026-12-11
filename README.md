@@ -5,7 +5,7 @@ macOS app that records recent window activity on this Mac, finds recurring app/w
 ## Requirements
 
 - macOS 26+, Apple Silicon
-- System & App Protection Override (System Settings → Privacy & Security), with control of the entire Mac, so the app can read the focused window title of whichever app is frontmost. App switches are recorded without it; titles are not. If the app is already listed, remove it and add the current `dist/WorkflowSuggester Pro.app` again after a rebuild, because the ad-hoc signature changes
+- System & App Protection Override (System Settings → Privacy & Security), with control of the entire Mac, so the app can read the focused window title of whichever app is frontmost. App switches are recorded without it; titles are not. If the app is already listed, remove it and add the app again after a rebuild or reinstall (the installed copy is `~/Applications/my-apps/WorkflowSuggester Pro.app`), because the ad-hoc signature changes
 - Apple Intelligence for on-device suggestions; or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` for cloud fallback
 
 Activity is collected by the GUI while it is open and tracking is on. There is no ActivityWatch dependency and no background agent. Events are JSONL in `~/Library/Application Support/WorkflowSuggesterPro/ActivityHistory/`, pruned to the lookback window (1–60 days in Preferences, 14 by default).
@@ -13,6 +13,8 @@ Activity is collected by the GUI while it is open and tracking is on. There is n
 ## Run
 
 Record history first: `./scripts/build_and_run.sh`, choose **Start Tracking**, and leave the app open. The bundle is built for `arm64`, declares `LSMinimumSystemVersion` 26.0 and `NSAccessibilityUsageDescription`, and is ad-hoc signed (`codesign -s -`).
+
+Day to day, open the installed copy at `~/Applications/my-apps/WorkflowSuggester Pro.app` (Spotlight, Raycast or the Desktop alias). After a rebuild, update it with `~/Workspace/10-19_Operations/11_mac-config/install-my-apps.sh --write`.
 
 Then, from a terminal:
 
@@ -57,6 +59,7 @@ These variables apply to the **CLI only**. The GUI reads API keys from the macOS
 - `Sources/` — app and core library code
 - `Tests/` — unit tests
 - `scripts/` — helpers (e.g. build & open the `.app`)
+- `dist/` — build output (gitignored); the installed copy lives in `~/Applications/my-apps/`
 - `docs/` — guides (including NotebookLM wiring)
 - `archive/` — obsolete files kept for reference, including the retired ActivityWatch client
 - `Package.swift` — Swift package definition
